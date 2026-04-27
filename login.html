@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Youth Driving Risk Interceptor</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #0a0e27;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            overflow: hidden;
+            position: relative;
+        }
+        .bg-glow {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 0;
+        }
+        .bg-glow::before {
+            content: '';
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 800px; height: 800px;
+            background: radial-gradient(circle, rgba(0,212,255,0.08) 0%, transparent 70%);
+            animation: glowPulse 4s ease-in-out infinite;
+        }
+        @keyframes glowPulse {
+            0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.5; }
+            50% { transform: translate(-50%, -50%) scale(1.2); opacity: 0.8; }
+        }
+        .grid-lines {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: 
+                linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+            background-size: 50px 50px;
+            z-index: 0;
+        }
+        .login-container {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 420px;
+            padding: 20px;
+        }
+        .login-card {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 28px;
+            padding: 45px 35px;
+            backdrop-filter: blur(20px);
+            position: relative;
+            overflow: hidden;
+        }
+        .login-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, #00d4ff, #05ffa1);
+        }
+        .login-card.parent::before {
+            background: linear-gradient(90deg, #ff2a6d, #ff6b6b);
+        }
+        .logo-area {
+            text-align: center;
+            margin-bottom: 35px;
+        }
+        .logo-icon {
+            width: 70px; height: 70px;
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.8rem;
+            margin: 0 auto 18px;
+        }
+        .child-theme .logo-icon {
+            background: linear-gradient(135deg, rgba(0,212,255,0.15), rgba(0,212,255,0.05));
+            color: #00d4ff;
+            border: 1px solid rgba(0,212,255,0.2);
+        }
+        .parent-theme .logo-icon {
+            background: linear-gradient(135deg, rgba(255,42,109,0.15), rgba(255,42,109,0.05));
+            color: #ff2a6d;
+            border: 1px solid rgba(255,42,109,0.2);
+        }
+        .logo-area h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.4rem;
+            margin-bottom: 8px;
+        }
+        .child-theme .logo-area h1 { color: #00d4ff; }
+        .parent-theme .logo-area h1 { color: #ff2a6d; }
+        .logo-area p {
+            color: rgba(255,255,255,0.4);
+            font-size: 0.9rem;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        .form-label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: rgba(255,255,255,0.6);
+            margin-bottom: 8px;
+            padding-left: 4px;
+        }
+        .input-wrap {
+            position: relative;
+        }
+        .input-wrap i {
+            position: absolute;
+            left: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: rgba(255,255,255,0.3);
+            font-size: 1rem;
+            transition: color 0.3s;
+        }
+        .form-input {
+            width: 100%;
+            padding: 15px 15px 15px 48px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 14px;
+            color: white;
+            font-size: 1rem;
+            font-family: 'Inter', sans-serif;
+            transition: all 0.3s;
+            outline: none;
+        }
+        .form-input:focus {
+            border-color: rgba(0,212,255,0.4);
+            background: rgba(255,255,255,0.08);
+            box-shadow: 0 0 20px rgba(0,212,255,0.1);
+        }
+        .parent-theme .form-input:focus {
+            border-color: rgba(255,42,109,0.4);
+            box-shadow: 0 0 20px rgba(255,42,109,0.1);
+        }
+        .input-wrap:focus-within i {
+            color: rgba(0,212,255,0.7);
+        }
+        .parent-theme .input-wrap:focus-within i {
+            color: rgba(255,42,109,0.7);
+        }
+        .form-input::placeholder {
+            color: rgba(255,255,255,0.25);
+        }
+        .login-btn {
+            width: 100%;
+            padding: 16px;
+            border: none;
+            border-radius: 14px;
+            font-size: 1rem;
+            font-weight: 600;
+            font-family: 'Inter', sans-serif;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .child-theme .login-btn {
+            background: linear-gradient(135deg, #00d4ff, #0099cc);
+            color: white;
+            box-shadow: 0 8px 25px rgba(0,212,255,0.3);
+        }
+        .parent-theme .login-btn {
+            background: linear-gradient(135deg, #ff2a6d, #cc0044);
+            color: white;
+            box-shadow: 0 8px 25px rgba(255,42,109,0.3);
+        }
+        .login-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 35px rgba(0,0,0,0.4);
+        }
+        .login-btn:active { transform: translateY(0); }
+        .login-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: rgba(255,255,255,0.4);
+            text-decoration: none;
+            font-size: 0.9rem;
+            margin-top: 25px;
+            transition: color 0.3s;
+        }
+        .back-link:hover { color: rgba(255,255,255,0.8); }
+        .error-msg {
+            background: rgba(239,68,68,0.1);
+            border: 1px solid rgba(239,68,68,0.3);
+            color: #ff6b6b;
+            padding: 12px 16px;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            margin-bottom: 20px;
+            display: none;
+            align-items: center;
+            gap: 8px;
+        }
+        .error-msg.show { display: flex; }
+        .loading-spinner {
+            width: 18px; height: 18px;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            display: none;
+        }
+        .loading-spinner.show { display: inline-block; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .demo-creds {
+            margin-top: 25px;
+            padding: 16px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 12px;
+            font-size: 0.8rem;
+            color: rgba(255,255,255,0.4);
+        }
+        .demo-creds strong {
+            color: rgba(255,255,255,0.6);
+            display: block;
+            margin-bottom: 6px;
+            font-size: 0.85rem;
+        }
+        .demo-creds code {
+            background: rgba(255,255,255,0.05);
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            color: rgba(255,255,255,0.5);
+        }
+    </style>
+</head>
+<body class="{{ user_type }}-theme">
+    <div class="bg-glow"></div>
+    <div class="grid-lines"></div>
+    <div class="login-container">
+        <div class="login-card {{ user_type }}">
+            <div class="logo-area">
+                <div class="logo-icon">
+                    <i class="fas fa-{{ 'mobile-alt' if user_type == 'child' else 'shield-alt' }}"></i>
+                </div>
+                <h1>{{ 'CHILD DRIVER' if user_type == 'child' else 'PARENT GUARDIAN' }}</h1>
+                <p>Sign in to access your dashboard</p>
+            </div>
+            <div class="error-msg" id="errorMsg">
+                <i class="fas fa-exclamation-circle"></i>
+                <span id="errorText">Invalid credentials</span>
+            </div>
+            <form id="loginForm" onsubmit="return handleLogin(event)">
+                <div class="form-group">
+                    <label class="form-label">Phone Number</label>
+                    <div class="input-wrap">
+                        <i class="fas fa-phone"></i>
+                        <input type="tel" class="form-input" id="phone" placeholder="Enter 10-digit number" maxlength="10" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Password</label>
+                    <div class="input-wrap">
+                        <i class="fas fa-lock"></i>
+                        <input type="password" class="form-input" id="password" placeholder="Enter your password" required>
+                    </div>
+                </div>
+                <button type="submit" class="login-btn" id="loginBtn">
+                    <span class="loading-spinner" id="spinner"></span>
+                    <span id="btnText"><i class="fas fa-sign-in-alt"></i> Sign In</span>
+                </button>
+            </form>
+            <div style="text-align: center;">
+                <a href="/" class="back-link">
+                    <i class="fas fa-arrow-left"></i> Back to Home
+                </a>
+            </div>
+            <div class="demo-creds">
+                <strong><i class="fas fa-info-circle"></i> Demo Credentials</strong>
+                Phone: <code>{{ '9876543210' if user_type == 'child' else '9876543211' }}</code><br>
+                Password: <code>{{ 'driver123' if user_type == 'child' else 'guardian123' }}</code>
+            </div>
+        </div>
+    </div>
+    <script>
+        const userType = '{{ user_type }}';
+        const socket = io();
+        socket.on('connect', () => {
+            console.log('[SOCKET] Connected');
+        });
+        socket.on('auth_success', (data) => {
+            console.log('[AUTH] Success', data);
+            window.location.href = userType === 'child' ? '/child' : '/parent';
+        });
+        socket.on('auth_failed', (data) => {
+            console.log('[AUTH] Failed', data);
+            showError(data.message);
+            setLoading(false);
+        });
+        function handleLogin(e) {
+            e.preventDefault();
+            const phone = document.getElementById('phone').value;
+            const password = document.getElementById('password').value;
+            if (phone.length < 10) {
+                showError('Please enter a valid 10-digit phone number');
+                return false;
+            }
+            setLoading(true);
+            hideError();
+            socket.emit('authenticate', {
+                type: userType,
+                phone: phone,
+                password: password
+            });
+            return false;
+        }
+        function showError(msg) {
+            const err = document.getElementById('errorMsg');
+            document.getElementById('errorText').textContent = msg;
+            err.classList.add('show');
+        }
+        function hideError() {
+            document.getElementById('errorMsg').classList.remove('show');
+        }
+        function setLoading(loading) {
+            const btn = document.getElementById('loginBtn');
+            const spinner = document.getElementById('spinner');
+            const text = document.getElementById('btnText');
+            btn.disabled = loading;
+            spinner.classList.toggle('show', loading);
+            text.style.opacity = loading ? '0.7' : '1';
+        }
+    </script>
+</body>
+</html>

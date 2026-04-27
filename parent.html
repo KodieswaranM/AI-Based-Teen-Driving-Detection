@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Parent Dashboard - Youth Driving Risk Interceptor</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --neon-blue: #00d4ff;
+            --neon-red: #ff2a6d;
+            --neon-green: #05ffa1;
+            --neon-orange: #ff9500;
+            --neon-purple: #b829dd;
+            --bg-dark: #0f0a1a;
+            --bg-panel: #1a0f2e;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(180deg, var(--bg-dark) 0%, var(--bg-panel) 100%);
+            color: white;
+            overflow: hidden;
+            height: 100vh;
+        }
+        .conn-bar {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--neon-green), var(--neon-blue));
+            z-index: 1000;
+            transition: all 0.3s;
+        }
+        .conn-bar.disconnected {
+            background: var(--neon-red);
+            animation: blink 1s infinite;
+        }
+        @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+        .panel-header {
+            padding: 18px 25px;
+            background: rgba(0,0,0,0.2);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .panel-header h2 {
+            font-family: 'Orbitron', sans-serif;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--neon-red);
+            font-size: 1.2rem;
+        }
+        .live-pill {
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(16, 185, 129, 0.15);
+            color: var(--neon-green);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+        .live-pill i { animation: blink 1.5s infinite; }
+
+        .parent-content {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            height: calc(100vh - 65px);
+        }
+
+        .score-dashboard {
+            display: grid;
+            grid-template-columns: 220px 1fr;
+            gap: 20px;
+        }
+        .score-main {
+            background: rgba(255,255,255,0.03);
+            border-radius: 24px;
+            padding: 25px;
+            border: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .circular-chart {
+            width: 150px; height: 150px;
+            position: relative;
+            margin-bottom: 15px;
+        }
+        .circular-chart svg {
+            transform: rotate(-90deg);
+            width: 100%; height: 100%;
+        }
+        .circle-bg {
+            fill: none;
+            stroke: rgba(255,255,255,0.1);
+            stroke-width: 10;
+        }
+        .circle-progress {
+            fill: none;
+            stroke-width: 10;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 0.8s ease, stroke 0.3s;
+        }
+        .score-text {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+        }
+        .score-number {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2.8rem;
+            font-weight: 900;
+            transition: color 0.3s;
+        }
+        .score-label { font-size: 0.8rem; color: rgba(255,255,255,0.6); }
+
+        .risk-badge {
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.3s;
+        }
+        .risk-badge.safe {
+            background: rgba(16, 185, 129, 0.15);
+            color: var(--neon-green);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+        .risk-badge.caution {
+            background: rgba(245, 158, 11, 0.15);
+            color: var(--neon-orange);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+        }
+        .risk-badge.danger {
+            background: rgba(239, 68, 68, 0.15);
+            color: var(--neon-red);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            animation: pulse 2s infinite;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+        }
+        .stat-card {
+            background: rgba(255,255,255,0.03);
+            border-radius: 16px;
+            padding: 18px;
+            text-align: center;
+            border: 1px solid rgba(255,255,255,0.1);
+            transition: all 0.3s;
+        }
+        .stat-card:hover {
+            transform: translateY(-3px);
+            border-color: rgba(255,255,255,0.2);
+        }
+        .stat-icon {
+            width: 40px; height: 40px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 10px;
+            font-size: 1.2rem;
+        }
+        .stat-card.speed .stat-icon { background: rgba(239,68,68,0.1); color: var(--neon-red); }
+        .stat-card.brake .stat-icon { background: rgba(245,158,11,0.1); color: var(--neon-orange); }
+        .stat-card.route .stat-icon { background: rgba(0,212,255,0.1); color: var(--neon-blue); }
+        .stat-value {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.8rem;
+            font-weight: 700;
+        }
+        .stat-label {
+            font-size: 0.75rem;
+            color: rgba(255,255,255,0.6);
+            margin-top: 5px;
+        }
+        .chart-box {
+            background: rgba(255,255,255,0.03);
+            border-radius: 16px;
+            padding: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+            height: 170px;
+        }
+
+        .map-container {
+            flex: 1;
+            background: rgba(255,255,255,0.03);
+            border-radius: 24px;
+            padding: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            flex-direction: column;
+            min-height: 350px;
+            position: relative;
+        }
+        .map-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        .map-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .live-ind {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            background: rgba(239,68,68,0.15);
+            color: var(--neon-red);
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            border: 1px solid rgba(239,68,68,0.3);
+        }
+        .live-ind .dot {
+            width: 8px; height: 8px;
+            background: var(--neon-red);
+            border-radius: 50%;
+            animation: blink 1.5s infinite;
+        }
+        .map-view {
+            flex: 1;
+            background: #e8e8e8;
+            border-radius: 16px;
+            position: relative;
+            overflow: hidden;
+            min-height: 280px;
+            display: flex;
+        }
+        .map-view canvas {
+            flex: 1;
+            width: 100% !important;
+            height: 100% !important;
+            display: block;
+        }
+
+        .alerts-panel {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            width: 280px;
+            max-height: 280px;
+            background: rgba(255,255,255,0.97);
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            z-index: 50;
+        }
+        .alerts-panel-header {
+            padding: 14px;
+            background: rgba(239,68,68,0.08);
+            border-bottom: 1px solid rgba(0,0,0,0.08);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 600;
+            color: #333;
+            font-size: 0.95rem;
+        }
+        .alerts-count {
+            margin-left: auto;
+            background: var(--neon-red);
+            color: white;
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 0.8rem;
+        }
+        .alerts-list {
+            max-height: 220px;
+            overflow-y: auto;
+        }
+        .alert-item {
+            padding: 14px;
+            border-bottom: 1px solid rgba(0,0,0,0.05);
+            display: flex;
+            gap: 12px;
+            animation: slideIn 0.4s ease;
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        .alert-icon {
+            width: 36px; height: 36px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .alert-icon.speed { background: rgba(239,68,68,0.1); color: var(--neon-red); }
+        .alert-icon.brake { background: rgba(245,158,11,0.1); color: var(--neon-orange); }
+        .alert-icon.route { background: rgba(0,212,255,0.1); color: var(--neon-blue); }
+        .alert-content h4 {
+            font-size: 0.9rem;
+            color: #333;
+            margin-bottom: 3px;
+        }
+        .alert-content p {
+            font-size: 0.8rem;
+            color: #666;
+        }
+        .alert-time {
+            font-size: 0.75rem;
+            color: #999;
+            margin-top: 4px;
+        }
+        .no-alerts {
+            padding: 30px;
+            text-align: center;
+            color: #999;
+        }
+
+        .toast {
+            position: fixed;
+            top: 25px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-120px);
+            background: white;
+            padding: 18px 28px;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            z-index: 3000;
+            opacity: 0;
+            transition: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            border-left: 5px solid var(--neon-red);
+            max-width: 400px;
+        }
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+        .toast-icon {
+            width: 46px; height: 46px;
+            background: rgba(239,68,68,0.1);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--neon-red);
+            font-size: 1.3rem;
+            flex-shrink: 0;
+        }
+        .toast-content h3 {
+            color: #333;
+            font-size: 1rem;
+            margin-bottom: 3px;
+        }
+        .toast-content p {
+            color: #666;
+            font-size: 0.9rem;
+        }
+
+        .conn-info {
+            position: fixed;
+            bottom: 10px;
+            right: 10px;
+            padding: 6px 14px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 12px;
+            font-size: 0.75rem;
+            color: rgba(255,255,255,0.4);
+            z-index: 100;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        @media (max-width: 900px) {
+            .score-dashboard { grid-template-columns: 1fr; }
+            .alerts-panel { width: 220px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="conn-bar" id="connBar"></div>
+    <div class="panel-header">
+        <h2><i class="fas fa-shield-alt"></i> PARENT COMMAND</h2>
+        <div class="live-pill">
+            <i class="fas fa-wifi"></i> Live Monitoring
+        </div>
+    </div>
+    <div class="parent-content">
+        <div class="score-dashboard">
+            <div class="score-main">
+                <div class="circular-chart">
+                    <svg viewBox="0 0 160 160">
+                        <circle class="circle-bg" cx="80" cy="80" r="70"></circle>
+                        <circle class="circle-progress" id="scoreCircle" cx="80" cy="80" r="70" 
+                            stroke="#05ffa1" stroke-dasharray="440" stroke-dashoffset="0"></circle>
+                    </svg>
+                    <div class="score-text">
+                        <div class="score-number" id="scoreNum" style="color: #05ffa1;">100</div>
+                        <div class="score-label">Safety Score</div>
+                    </div>
+                </div>
+                <div class="risk-badge safe" id="riskBadge">
+                    <i class="fas fa-check-circle"></i> Safe
+                </div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 15px;">
+                <div class="stats-grid">
+                    <div class="stat-card speed">
+                        <div class="stat-icon"><i class="fas fa-tachometer-alt"></i></div>
+                        <div class="stat-value" id="statSpeed">0</div>
+                        <div class="stat-label">Speed Violations</div>
+                    </div>
+                    <div class="stat-card brake">
+                        <div class="stat-icon"><i class="fas fa-hand-paper"></i></div>
+                        <div class="stat-value" id="statBrake">0</div>
+                        <div class="stat-label">Harsh Brakes</div>
+                    </div>
+                    <div class="stat-card route">
+                        <div class="stat-icon"><i class="fas fa-route"></i></div>
+                        <div class="stat-value" id="statRoute">0</div>
+                        <div class="stat-label">Route Deviations</div>
+                    </div>
+                </div>
+                <div class="chart-box">
+                    <canvas id="riskChart"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="map-container">
+            <div class="map-header">
+                <div class="map-title">
+                    <i class="fas fa-map-marked-alt" style="color: var(--neon-red);"></i>
+                    Live Location Tracking
+                </div>
+                <div class="live-ind">
+                    <div class="dot"></div>
+                    LIVE
+                </div>
+            </div>
+            <div class="map-view">
+                <canvas id="parentMap"></canvas>
+                <div class="alerts-panel">
+                    <div class="alerts-panel-header">
+                        <i class="fas fa-bell"></i>
+                        Alerts
+                        <span class="alerts-count" id="alertCount">0</span>
+                    </div>
+                    <div class="alerts-list" id="alertsList">
+                        <div class="no-alerts">
+                            <i class="fas fa-check-circle" style="font-size: 2rem; color: var(--neon-green); margin-bottom: 10px; display: block;"></i>
+                            <p style="font-size: 0.9rem;">No alerts. Safe driving.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="toast" id="toast">
+        <div class="toast-icon"><i class="fas fa-exclamation-triangle"></i></div>
+        <div class="toast-content">
+            <h3 id="toastTitle">Alert</h3>
+            <p id="toastMsg">Message</p>
+        </div>
+    </div>
+    <div class="conn-info" id="connInfo">Connecting...</div>
+    <script>
+        const socket = io();
+        let isConnected = false;
+        let riskChart = null;
+        let isWrongRoute = false;
+
+        socket.on('connect', () => {
+            isConnected = true;
+            document.getElementById('connBar').classList.remove('disconnected');
+            document.getElementById('connInfo').textContent = 'Connected';
+            socket.emit('register', { type: 'parent' });
+        });
+        socket.on('disconnect', () => {
+            isConnected = false;
+            document.getElementById('connBar').classList.add('disconnected');
+            document.getElementById('connInfo').textContent = 'Disconnected - Waiting for child...';
+        });
+        socket.on('partner_connected', (data) => {
+            document.getElementById('connInfo').textContent = 'Child Connected - Real-time sync active';
+        });
+        socket.on('state_update', (state) => {
+            updateDashboard(state);
+        });
+        socket.on('parent_notification', (alert) => {
+            showToast(alert.title, alert.message);
+        });
+        setInterval(() => {
+            if (isConnected) socket.emit('ping_test', { timestamp: Date.now() });
+        }, 5000);
+        socket.on('pong_test', (data) => {
+            const ms = Date.now() - data.timestamp;
+            document.getElementById('connInfo').textContent = 'Synced - ' + ms + 'ms latency';
+        });
+
+        function updateDashboard(state) {
+            const score = state.score;
+            document.getElementById('scoreNum').textContent = score;
+            const circle = document.getElementById('scoreCircle');
+            const offset = 440 - (score / 100) * 440;
+            circle.style.strokeDashoffset = offset;
+            const badge = document.getElementById('riskBadge');
+            const scoreNum = document.getElementById('scoreNum');
+            let color, cls, text, icon;
+            if (score >= 80) {
+                color = '#05ffa1'; cls = 'safe'; text = 'Safe'; icon = 'fa-check-circle';
+            } else if (score >= 60) {
+                color = '#f59e0b'; cls = 'caution'; text = 'Caution'; icon = 'fa-exclamation-circle';
+            } else {
+                color = '#ff2a6d'; cls = 'danger'; text = 'High Risk'; icon = 'fa-skull';
+            }
+            circle.style.stroke = color;
+            scoreNum.style.color = color;
+            badge.className = 'risk-badge ' + cls;
+            badge.innerHTML = '<i class="fas ' + icon + '"></i> ' + text;
+            document.getElementById('statSpeed').textContent = state.speed_count;
+            document.getElementById('statBrake').textContent = state.brake_count;
+            document.getElementById('statRoute').textContent = state.route_count;
+            if (riskChart) {
+                riskChart.data.datasets[0].data = [
+                    state.speed_count * 10,
+                    state.brake_count * 15,
+                    state.route_count * 10,
+                    score
+                ];
+                riskChart.update('none');
+            }
+            updateAlerts(state.alerts);
+            isWrongRoute = state.is_wrong_route;
+        }
+
+        function updateAlerts(alerts) {
+            const list = document.getElementById('alertsList');
+            const count = document.getElementById('alertCount');
+            count.textContent = alerts.length;
+            if (alerts.length === 0) {
+                list.innerHTML = '<div class="no-alerts"><i class="fas fa-check-circle" style="font-size: 2rem; color: var(--neon-green); margin-bottom: 10px; display: block;"></i><p style="font-size: 0.9rem;">No alerts. Safe driving.</p></div>';
+                return;
+            }
+            list.innerHTML = alerts.map(a => {
+                let icon = 'route';
+                if (a.type === 'speed') icon = 'tachometer-alt';
+                if (a.type === 'brake') icon = 'hand-paper';
+                return '<div class="alert-item"><div class="alert-icon ' + a.type + '"><i class="fas fa-' + icon + '"></i></div><div class="alert-content"><h4>' + a.title + '</h4><p>' + a.message + '</p><div class="alert-time">' + a.time + '</div></div></div>';
+            }).join('');
+        }
+
+        function showToast(title, msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastTitle').textContent = title;
+            document.getElementById('toastMsg').textContent = msg;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 4000);
+        }
+
+        function initChart() {
+            const ctx = document.getElementById('riskChart').getContext('2d');
+            riskChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Speed', 'Brake', 'Route', 'Score'],
+                    datasets: [{
+                        data: [0, 0, 0, 100],
+                        backgroundColor: [
+                            'rgba(239,68,68,0.7)',
+                            'rgba(245,158,11,0.7)',
+                            'rgba(0,212,255,0.7)',
+                            'rgba(16,185,129,0.7)'
+                        ],
+                        borderRadius: 6,
+                        borderSkipped: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            ticks: { color: 'rgba(255,255,255,0.5)', font: { size: 10 } },
+                            grid: { color: 'rgba(255,255,255,0.05)' }
+                        },
+                        x: {
+                            ticks: { color: 'rgba(255,255,255,0.5)', font: { size: 10 } },
+                            grid: { display: false }
+                        }
+                    },
+                    animation: { duration: 400 }
+                }
+            });
+        }
+
+        function initMap() {
+            const canvas = document.getElementById('parentMap');
+            const ctx = canvas.getContext('2d');
+            function resize() {
+                const rect = canvas.parentElement.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                canvas.style.width = rect.width + 'px';
+                canvas.style.height = rect.height + 'px';
+                ctx.scale(dpr, dpr);
+            }
+            resize();
+            window.addEventListener('resize', resize);
+            function draw() {
+                const w = canvas.offsetWidth;
+                const h = canvas.offsetHeight;
+                ctx.clearRect(0, 0, w, h);
+                ctx.fillStyle = '#e5e3df';
+                ctx.fillRect(0, 0, w, h);
+                ctx.fillStyle = '#c8e6c9';
+                ctx.beginPath();
+                ctx.arc(w * 0.2, h * 0.3, 70, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#a5d6a7';
+                ctx.font = '11px Arial';
+                ctx.fillText('Central Park', w * 0.14, h * 0.3);
+                ctx.fillStyle = '#b3e5fc';
+                ctx.beginPath();
+                ctx.ellipse(w * 0.8, h * 0.2, 90, 55, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 12;
+                ctx.lineCap = 'round';
+                ctx.beginPath(); ctx.moveTo(0, h * 0.4); ctx.lineTo(w, h * 0.4); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(w * 0.3, 0); ctx.lineTo(w * 0.3, h); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(w * 0.7, 0); ctx.lineTo(w * 0.7, h); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, h * 0.7); ctx.lineTo(w, h * 0.7); ctx.stroke();
+                ctx.strokeStyle = '#ffc107';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([10, 10]);
+                ctx.beginPath(); ctx.moveTo(0, h * 0.4); ctx.lineTo(w, h * 0.4); ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = '#d5d5d5';
+                ctx.fillRect(w * 0.05, h * 0.1, 55, 35);
+                ctx.fillRect(w * 0.4, h * 0.15, 75, 45);
+                ctx.fillRect(w * 0.75, h * 0.5, 65, 40);
+                ctx.fillRect(w * 0.1, h * 0.8, 85, 50);
+                ctx.fillStyle = '#ff4444';
+                ctx.shadowBlur = 15; ctx.shadowColor = '#ff4444';
+                ctx.beginPath(); ctx.arc(w * 0.15, h * 0.7, 10, 0, Math.PI * 2); ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#333';
+                ctx.font = 'bold 11px Arial';
+                ctx.fillText('HOME', w * 0.15, h * 0.7 + 22);
+                ctx.fillStyle = '#4caf50';
+                ctx.shadowBlur = 15; ctx.shadowColor = '#4caf50';
+                ctx.beginPath(); ctx.arc(w * 0.85, h * 0.2, 12, 0, Math.PI * 2); ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#2e7d32';
+                ctx.font = 'bold 11px Arial';
+                ctx.fillText('SCHOOL', w * 0.85, h * 0.2 + 25);
+                ctx.strokeStyle = '#4caf50';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath(); ctx.arc(w * 0.85, h * 0.2, 45, 0, Math.PI * 2); ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.strokeStyle = '#2196f3';
+                ctx.lineWidth = 4;
+                ctx.lineCap = 'round';
+                ctx.setLineDash([8, 4]);
+                ctx.shadowBlur = 10; ctx.shadowColor = '#2196f3';
+                ctx.beginPath();
+                ctx.moveTo(w * 0.15, h * 0.7);
+                ctx.lineTo(w * 0.3, h * 0.7);
+                ctx.lineTo(w * 0.3, h * 0.4);
+                ctx.lineTo(w * 0.7, h * 0.4);
+                ctx.lineTo(w * 0.7, h * 0.2);
+                ctx.lineTo(w * 0.85, h * 0.2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.shadowBlur = 0;
+                const time = Date.now() / 1000;
+                const pulse = Math.sin(time * 3) * 3;
+                ctx.fillStyle = '#2196f3';
+                ctx.shadowBlur = 20; ctx.shadowColor = '#2196f3';
+                ctx.beginPath(); ctx.arc(w * 0.5, h * 0.4, 8 + pulse/2, 0, Math.PI * 2); ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#1565c0';
+                ctx.font = 'bold 10px Arial';
+                ctx.fillText('CURRENT', w * 0.5, h * 0.4 - 15);
+                if (isWrongRoute) {
+                    ctx.strokeStyle = '#f44336';
+                    ctx.lineWidth = 4;
+                    ctx.setLineDash([8, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(w * 0.5, h * 0.4);
+                    ctx.lineTo(w * 0.6, h * 0.5);
+                    ctx.lineTo(w * 0.65, h * 0.65);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    ctx.fillStyle = '#f44336';
+                    ctx.beginPath();
+                    ctx.moveTo(w * 0.65, h * 0.65);
+                    ctx.lineTo(w * 0.65 - 8, h * 0.65 - 20);
+                    ctx.lineTo(w * 0.65 + 8, h * 0.65 - 20);
+                    ctx.fill();
+                    ctx.fillStyle = 'white';
+                    ctx.font = '12px Arial';
+                    ctx.fillText('!', w * 0.65, h * 0.65 - 10);
+                }
+                requestAnimationFrame(draw);
+            }
+            draw();
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initChart();
+            initMap();
+        });
+    </script>
+</body>
+</html>

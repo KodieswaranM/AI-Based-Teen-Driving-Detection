@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Driver App - Youth Driving Risk Interceptor</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        :root {
+            --neon-blue: #00d4ff;
+            --neon-red: #ff2a6d;
+            --neon-green: #05ffa1;
+            --neon-orange: #ff9500;
+            --neon-purple: #b829dd;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(180deg, #0a0e27 0%, #151b3d 100%);
+            color: white;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            touch-action: manipulation;
+        }
+        .conn-bar {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--neon-green), var(--neon-blue));
+            z-index: 1000;
+            transition: all 0.3s;
+        }
+        .conn-bar.disconnected {
+            background: var(--neon-red);
+            animation: blink 1s infinite;
+        }
+        @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+        .app-header {
+            padding: 12px 16px;
+            background: rgba(0,0,0,0.3);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+            z-index: 100;
+        }
+        .app-header h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.95rem;
+            color: var(--neon-blue);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .status-pill {
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(16, 185, 129, 0.15);
+            color: var(--neon-green);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            transition: all 0.3s;
+        }
+        .status-pill.alert {
+            background: rgba(239, 68, 68, 0.15);
+            color: var(--neon-red);
+            border-color: rgba(239, 68, 68, 0.3);
+            animation: blink 1s infinite;
+        }
+        .status-pill i { font-size: 0.6rem; }
+
+        .main-content {
+            display: flex;
+            flex-direction: column;
+            height: calc(100vh - 50px);
+        }
+
+        /* Navigation Section */
+        .nav-section {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            border-bottom: 2px solid rgba(255,255,255,0.1);
+            min-height: 0;
+        }
+        .nav-camera {
+            position: relative;
+            flex: 1;
+            background: #000;
+            overflow: hidden;
+        }
+        .nav-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .nav-overlay {
+            position: absolute;
+            bottom: 0;
+            left: 0; right: 0;
+            padding: 15px;
+            background: linear-gradient(to top, rgba(0,0,0,0.95), transparent);
+        }
+        .nav-instruction {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 10px;
+        }
+        .nav-arrow {
+            width: 44px; height: 44px;
+            background: var(--neon-blue);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            animation: navPulse 2s infinite;
+            transition: all 0.3s;
+            flex-shrink: 0;
+        }
+        .nav-arrow.warning {
+            background: var(--neon-red);
+            animation: navPulse 0.5s infinite;
+        }
+        .nav-arrow.turn-left { transform: rotate(-90deg); }
+        .nav-arrow.turn-right { transform: rotate(90deg); }
+        @keyframes navPulse {
+            0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(0,212,255,0.7)}
+            50%{transform:scale(1.05);box-shadow:0 0 0 10px rgba(0,212,255,0)}
+        }
+        .nav-text h3 { font-size: 1.1rem; margin-bottom: 3px; }
+        .nav-text p { color: rgba(255,255,255,0.7); font-size: 0.8rem; }
+        .nav-stats {
+            display: flex;
+            gap: 20px;
+        }
+        .nav-stat { text-align: center; flex: 1; }
+        .nav-stat-value {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.3rem;
+            color: var(--neon-blue);
+        }
+        .nav-stat-label { font-size: 0.7rem; color: rgba(255,255,255,0.5); }
+
+        /* Controls */
+        .controls-section {
+            padding: 12px 16px;
+            background: rgba(0,0,0,0.4);
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+        .controls-title {
+            font-size: 0.7rem;
+            color: rgba(255,255,255,0.5);
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .controls-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .control-btn {
+            padding: 14px 10px;
+            border-radius: 14px;
+            border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.05);
+            color: white;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+            transition: all 0.2s;
+            font-size: 0.8rem;
+            font-weight: 500;
+            touch-action: manipulation;
+            font-family: 'Inter', sans-serif;
+        }
+        .control-btn:active { transform: scale(0.95); }
+        .control-btn.danger {
+            border-color: rgba(239,68,68,0.3);
+            background: rgba(239,68,68,0.1);
+        }
+        .control-btn.danger:active { background: rgba(239,68,68,0.25); }
+        .control-btn.warning {
+            border-color: rgba(245,158,11,0.3);
+            background: rgba(245,158,11,0.1);
+        }
+        .control-btn.warning:active { background: rgba(245,158,11,0.25); }
+        .control-btn.info {
+            border-color: rgba(0,212,255,0.3);
+            background: rgba(0,212,255,0.1);
+        }
+        .control-btn.info:active { background: rgba(0,212,255,0.25); }
+        .control-btn.reset {
+            border-color: rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.03);
+            opacity: 0.7;
+        }
+        .btn-icon-box {
+            width: 32px; height: 32px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.9rem;
+        }
+        .control-btn.danger .btn-icon-box { background: rgba(239,68,68,0.2); color: var(--neon-red); }
+        .control-btn.warning .btn-icon-box { background: rgba(245,158,11,0.2); color: var(--neon-orange); }
+        .control-btn.info .btn-icon-box { background: rgba(0,212,255,0.2); color: var(--neon-blue); }
+        .control-btn.reset .btn-icon-box { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.6); }
+        .btn-impact {
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .btn-impact.high { background: rgba(239,68,68,0.2); color: var(--neon-red); }
+        .btn-impact.medium { background: rgba(245,158,11,0.2); color: var(--neon-orange); }
+        .btn-impact.low { background: rgba(0,212,255,0.2); color: var(--neon-blue); }
+
+        /* Bike Section */
+        .bike-section {
+            height: 42%;
+            position: relative;
+            background: linear-gradient(to bottom, #1a1f4b 0%, #0a0e27 100%);
+            overflow: hidden;
+            min-height: 180px;
+        }
+        .wrong-route-ov {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(239,68,68,0.9);
+            padding: 10px 20px;
+            border-radius: 25px;
+            display: none;
+            align-items: center;
+            gap: 8px;
+            font-weight: 700;
+            font-size: 0.95rem;
+            z-index: 100;
+            box-shadow: 0 8px 25px rgba(239,68,68,0.5);
+            animation: warnPulse 1s infinite;
+            white-space: nowrap;
+        }
+        .wrong-route-ov.active { display: flex; }
+        @keyframes warnPulse {
+            0%,100%{transform:translateX(-50%) scale(1)}
+            50%{transform:translateX(-50%) scale(1.05)}
+        }
+        .road-scene {
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            height: 100%;
+            perspective: 1000px;
+        }
+        .road-surface {
+            position: absolute;
+            bottom: 0; left: -50%; right: -50%;
+            height: 80%;
+            background: linear-gradient(to bottom, #3a4060 0%, #2a3048 30%, #1a1f3d 70%, #0f1420 100%);
+            transform: rotateX(60deg);
+            transform-origin: bottom center;
+            overflow: hidden;
+        }
+        .road-lines {
+            position: absolute;
+            top: 0; left: 50%;
+            transform: translateX(-50%);
+            width: 8px; height: 200%;
+            background: repeating-linear-gradient(
+                to bottom,
+                rgba(255,255,255,0.5) 0px,
+                rgba(255,255,255,0.5) 60px,
+                transparent 60px,
+                transparent 120px
+            );
+            animation: roadMove 0.5s linear infinite;
+            animation-play-state: paused;
+        }
+        .road-lines.moving { animation-play-state: running; }
+        .road-lines.fast { animation-duration: 0.2s; }
+        @keyframes roadMove {
+            0% { transform: translateX(-50%) translateY(0); }
+            100% { transform: translateX(-50%) translateY(120px); }
+        }
+        .speed-lines {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            display: none;
+            pointer-events: none;
+            z-index: 5;
+        }
+        .speed-lines.active { display: block; }
+        .speed-line {
+            position: absolute;
+            width: 120px; height: 2px;
+            background: rgba(255,255,255,0.4);
+            animation: speedLine 0.4s linear infinite;
+        }
+        @keyframes speedLine {
+            0% { transform: translateX(-200px); opacity: 0; }
+            50% { opacity: 1; }
+            100% { transform: translateX(600px); opacity: 0; }
+        }
+
+        /* 3D Bike */
+        .bike-container {
+            position: absolute;
+            bottom: 12%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 220px;
+            height: 140px;
+            z-index: 10;
+            transition: all 0.5s ease;
+        }
+        .bike-container.tilt-left { transform: translateX(-50%) rotate(-15deg); }
+        .bike-container.tilt-right { transform: translateX(-50%) rotate(15deg); }
+        .bike-container.braking { animation: bikeBrake 0.8s ease; }
+        @keyframes bikeBrake {
+            0% { transform: translateX(-50%) translateX(0); }
+            20% { transform: translateX(-50%) translateX(-25px) skewX(-5deg); }
+            40% { transform: translateX(-50%) translateX(12px) skewX(3deg); }
+            60% { transform: translateX(-50%) translateX(-8px) skewX(-2deg); }
+            100% { transform: translateX(-50%) translateX(0) skewX(0); }
+        }
+        .bike-body { position: relative; width: 100%; height: 100%; filter: drop-shadow(0 15px 25px rgba(0,0,0,0.6)); }
+        .bike-frame {
+            position: absolute;
+            width: 150px; height: 70px;
+            background: linear-gradient(135deg, #ff6b00 0%, #ff9500 50%, #ff6b00 100%);
+            clip-path: polygon(20% 100%, 0 40%, 30% 0, 70% 0, 100% 40%, 80% 100%);
+            top: 35px; left: 35px;
+            box-shadow: 0 12px 30px rgba(255,107,0,0.6);
+            border: 2px solid rgba(255,255,255,0.3);
+            z-index: 5;
+        }
+        .bike-seat {
+            position: absolute;
+            width: 35px; height: 12px;
+            background: linear-gradient(to bottom, #444, #222);
+            border-radius: 6px;
+            top: 30px; left: 50px;
+            z-index: 4;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+        }
+        .bike-handle {
+            position: absolute;
+            width: 45px; height: 10px;
+            background: linear-gradient(to bottom, #444, #222);
+            border-radius: 5px;
+            top: 30px; right: 40px;
+            z-index: 4;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+        }
+        .bike-handle::after {
+            content: '';
+            position: absolute;
+            width: 12px; height: 12px;
+            background: #222;
+            border-radius: 50%;
+            right: -2px; top: -1px;
+            border: 2px solid #444;
+        }
+        .bike-wheel {
+            position: absolute;
+            width: 55px; height: 55px;
+            border: 5px solid #1a1a1a;
+            border-radius: 50%;
+            bottom: 8px;
+            background: radial-gradient(circle, #555 20%, #333 25%, #111 70%);
+            animation: wheelSpin 0.5s linear infinite;
+            animation-play-state: paused;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.6);
+            z-index: 6;
+        }
+        .bike-wheel.spinning { animation-play-state: running; }
+        .bike-wheel.spinning-fast { animation-play-state: running; animation-duration: 0.2s; }
+        @keyframes wheelSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        .bike-wheel::before {
+            content: '';
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 14px; height: 14px;
+            background: linear-gradient(135deg, #777, #444);
+            border-radius: 50%;
+            border: 2px solid #222;
+        }
+        .bike-wheel::after {
+            content: '';
+            position: absolute;
+            top: 4px; left: 4px; right: 4px; bottom: 4px;
+            border-radius: 50%;
+            background: conic-gradient(from 0deg, 
+                transparent 0deg, rgba(255,255,255,0.1) 15deg, transparent 30deg,
+                rgba(255,255,255,0.1) 45deg, transparent 60deg, rgba(255,255,255,0.1) 75deg,
+                transparent 90deg, rgba(255,255,255,0.1) 105deg, transparent 120deg,
+                rgba(255,255,255,0.1) 135deg, transparent 150deg, rgba(255,255,255,0.1) 165deg,
+                transparent 180deg, rgba(255,255,255,0.1) 195deg, transparent 210deg,
+                rgba(255,255,255,0.1) 225deg, transparent 240deg, rgba(255,255,255,0.1) 255deg,
+                transparent 270deg, rgba(255,255,255,0.1) 285deg, transparent 300deg,
+                rgba(255,255,255,0.1) 315deg, transparent 330deg, rgba(255,255,255,0.1) 345deg,
+                transparent 360deg);
+        }
+        .bike-wheel.front { right: 25px; }
+        .bike-wheel.rear { left: 25px; }
+        .rider {
+            position: absolute;
+            width: 34px; height: 52px;
+            background: linear-gradient(to bottom, #3b82f6 0%, #2563eb 50%, #1e40af 100%);
+            border-radius: 12px 12px 0 0;
+            top: -14px; left: 70px;
+            z-index: 7;
+            box-shadow: 0 6px 15px rgba(0,0,0,0.4);
+        }
+        .rider::before {
+            content: '';
+            position: absolute;
+            width: 22px; height: 22px;
+            background: linear-gradient(135deg, #fca5a5, #f87171);
+            border-radius: 50%;
+            top: -14px; left: 6px;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.3);
+        }
+        .rider-helmet {
+            position: absolute;
+            width: 28px; height: 28px;
+            background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+            border-radius: 50%;
+            top: -22px; left: 72px;
+            z-index: 8;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+            border: 2px solid rgba(255,255,255,0.4);
+        }
+        .rider-helmet::after {
+            content: '';
+            position: absolute;
+            width: 18px; height: 7px;
+            background: rgba(255,255,255,0.5);
+            border-radius: 50%;
+            top: 5px; left: 4px;
+        }
+        .brake-sparks {
+            position: absolute;
+            bottom: 12px; left: 25px;
+            width: 65px; height: 30px;
+            display: none;
+            z-index: 20;
+        }
+        .brake-sparks.active { display: block; }
+        .spark {
+            position: absolute;
+            width: 4px; height: 4px;
+            background: #ff9500;
+            border-radius: 50%;
+            box-shadow: 0 0 8px #ff9500, 0 0 15px #ff6b00;
+            animation: fly 0.6s ease forwards;
+        }
+        @keyframes fly {
+            0% { transform: translate(0,0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--x), var(--y)) scale(0); opacity: 0; }
+        }
+        .latency-badge {
+            position: fixed;
+            bottom: 10px; right: 10px;
+            padding: 4px 10px;
+            background: rgba(0,0,0,0.6);
+            border-radius: 12px;
+            font-size: 0.7rem;
+            color: rgba(255,255,255,0.4);
+            z-index: 1000;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="conn-bar" id="connBar"></div>
+    <div class="app-header">
+        <h1><i class="fas fa-mobile-alt"></i> DRIVER APP</h1>
+        <div class="status-pill" id="statusPill">
+            <i class="fas fa-circle"></i> <span id="statusText">Active</span>
+        </div>
+    </div>
+    <div class="main-content">
+        <div class="nav-section">
+            <div class="nav-camera">
+                <canvas class="nav-canvas" id="navCamera"></canvas>
+                <div class="nav-overlay">
+                    <div class="nav-instruction">
+                        <div class="nav-arrow" id="navArrow">
+                            <i class="fas fa-arrow-up"></i>
+                        </div>
+                        <div class="nav-text">
+                            <h3 id="navStreet">Main Street</h3>
+                            <p id="navDirection">Continue straight to School Road</p>
+                        </div>
+                    </div>
+                    <div class="nav-stats">
+                        <div class="nav-stat">
+                            <div class="nav-stat-value" id="navDistance">2.5</div>
+                            <div class="nav-stat-label">km left</div>
+                        </div>
+                        <div class="nav-stat">
+                            <div class="nav-stat-value" id="navTime">8</div>
+                            <div class="nav-stat-label">min</div>
+                        </div>
+                        <div class="nav-stat">
+                            <div class="nav-stat-value" id="navSpeed">0</div>
+                            <div class="nav-stat-label">km/h</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="controls-section">
+                <div class="controls-title">
+                    <i class="fas fa-gamepad"></i> Demonstration Controls
+                </div>
+                <div class="controls-grid">
+                    <button class="control-btn danger" onclick="triggerHarshBrake()">
+                        <div class="btn-icon-box"><i class="fas fa-hand-paper"></i></div>
+                        <span>Harsh Brake</span>
+                        <div class="btn-impact high">-9</div>
+                    </button>
+                    <button class="control-btn warning" onclick="triggerHighSpeed()">
+                        <div class="btn-icon-box"><i class="fas fa-tachometer-alt"></i></div>
+                        <span>High Speed</span>
+                        <div class="btn-impact medium">-6</div>
+                    </button>
+                    <button class="control-btn info" onclick="triggerWrongRoute()">
+                        <div class="btn-icon-box"><i class="fas fa-route"></i></div>
+                        <span>Wrong Route</span>
+                        <div class="btn-impact low">-4</div>
+                    </button>
+                    <button class="control-btn reset" onclick="resetAll()">
+                        <div class="btn-icon-box"><i class="fas fa-redo"></i></div>
+                        <span>Reset</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div class="bike-section">
+            <div class="wrong-route-ov" id="wrongRouteOv">
+                <i class="fas fa-exclamation-triangle"></i> WRONG DIRECTION!
+            </div>
+            <div class="road-scene">
+                <div class="road-surface">
+                    <div class="road-lines" id="roadLines"></div>
+                </div>
+            </div>
+            <div class="speed-lines" id="speedLines"></div>
+            <div class="bike-container" id="bikeContainer">
+                <div class="bike-body">
+                    <div class="bike-wheel rear" id="rearWheel"></div>
+                    <div class="bike-frame"></div>
+                    <div class="bike-seat"></div>
+                    <div class="bike-handle"></div>
+                    <div class="rider"></div>
+                    <div class="rider-helmet"></div>
+                    <div class="bike-wheel front" id="frontWheel"></div>
+                    <div class="brake-sparks" id="brakeSparks"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="latency-badge" id="latencyBadge">Connecting...</div>
+    <script>
+        const socket = io();
+        let isConnected = false;
+        socket.on('connect', () => {
+            isConnected = true;
+            document.getElementById('connBar').classList.remove('disconnected');
+            document.getElementById('latencyBadge').textContent = 'Connected';
+            socket.emit('register', { type: 'child' });
+        });
+        socket.on('disconnect', () => {
+            isConnected = false;
+            document.getElementById('connBar').classList.add('disconnected');
+            document.getElementById('latencyBadge').textContent = 'Disconnected';
+        });
+        socket.on('partner_connected', (data) => {
+            document.getElementById('latencyBadge').textContent = 'Parent Connected';
+            setTimeout(() => { document.getElementById('latencyBadge').textContent = 'Live Sync'; }, 2000);
+        });
+        socket.on('state_update', (state) => {
+            document.getElementById('navSpeed').textContent = state.current_speed;
+            if (state.is_wrong_route) showWrongRoute();
+            else hideWrongRoute();
+            if (state.is_high_speed) startHighSpeedAnim();
+            else stopHighSpeedAnim();
+        });
+        setInterval(() => { if (isConnected) socket.emit('ping_test', { timestamp: Date.now() }); }, 3000);
+        socket.on('pong_test', (data) => {
+            document.getElementById('latencyBadge').textContent = 'Latency: ' + (Date.now() - data.timestamp) + 'ms';
+        });
+
+        function triggerHarshBrake() {
+            if (!isConnected) { alert('Not connected!'); return; }
+            socket.emit('trigger_event', { type: 'harsh_brake', force: '-6.0G', timestamp: Date.now() });
+            const bike = document.getElementById('bikeContainer');
+            const wheels = document.querySelectorAll('.bike-wheel');
+            const road = document.getElementById('roadLines');
+            const sparks = document.getElementById('brakeSparks');
+            const statusPill = document.getElementById('statusPill');
+            wheels.forEach(w => w.classList.remove('spinning', 'spinning-fast'));
+            road.classList.remove('moving', 'fast');
+            bike.classList.add('braking');
+            sparks.classList.add('active');
+            sparks.innerHTML = '';
+            for (let i = 0; i < 12; i++) {
+                const spark = document.createElement('div');
+                spark.className = 'spark';
+                spark.style.setProperty('--x', (Math.random() * 80 - 40) + 'px');
+                spark.style.setProperty('--y', (Math.random() * -60 - 20) + 'px');
+                spark.style.left = Math.random() * 50 + 'px';
+                spark.style.top = Math.random() * 30 + 'px';
+                spark.style.animationDelay = Math.random() * 0.2 + 's';
+                sparks.appendChild(spark);
+            }
+            statusPill.classList.add('alert');
+            statusPill.innerHTML = '<i class="fas fa-hand-paper"></i> HARD BRAKE!';
+            document.getElementById('navSpeed').textContent = '0';
+            setTimeout(() => {
+                bike.classList.remove('braking');
+                sparks.classList.remove('active');
+                sparks.innerHTML = '';
+                statusPill.classList.remove('alert');
+                statusPill.innerHTML = '<i class="fas fa-circle"></i> Active';
+            }, 2000);
+        }
+        function triggerHighSpeed() {
+            if (!isConnected) { alert('Not connected!'); return; }
+            socket.emit('trigger_event', { type: 'high_speed', speed: 95, limit: 60, timestamp: Date.now() });
+            startHighSpeedAnim();
+            const statusPill = document.getElementById('statusPill');
+            statusPill.classList.add('alert');
+            statusPill.innerHTML = '<i class="fas fa-tachometer-alt"></i> OVERSPEED!';
+            document.getElementById('navSpeed').textContent = '95';
+            setTimeout(() => {
+                socket.emit('trigger_event', { type: 'clear_high_speed', speed: 45 });
+                stopHighSpeedAnim();
+                statusPill.classList.remove('alert');
+                statusPill.innerHTML = '<i class="fas fa-circle"></i> Active';
+                document.getElementById('navSpeed').textContent = '45';
+            }, 4000);
+        }
+        function startHighSpeedAnim() {
+            const wheels = document.querySelectorAll('.bike-wheel');
+            const road = document.getElementById('roadLines');
+            const speedLines = document.getElementById('speedLines');
+            const bike = document.getElementById('bikeContainer');
+            wheels.forEach(w => { w.classList.remove('spinning'); w.classList.add('spinning-fast'); });
+            road.classList.add('moving', 'fast');
+            speedLines.classList.add('active');
+            speedLines.innerHTML = '';
+            for (let i = 0; i < 8; i++) {
+                const line = document.createElement('div');
+                line.className = 'speed-line';
+                line.style.top = Math.random() * 100 + '%';
+                line.style.animationDelay = Math.random() * 0.4 + 's';
+                line.style.width = (80 + Math.random() * 80) + 'px';
+                speedLines.appendChild(line);
+            }
+            bike.style.animation = 'vibrate 0.1s infinite';
+        }
+        function stopHighSpeedAnim() {
+            const wheels = document.querySelectorAll('.bike-wheel');
+            const road = document.getElementById('roadLines');
+            const speedLines = document.getElementById('speedLines');
+            const bike = document.getElementById('bikeContainer');
+            wheels.forEach(w => { w.classList.remove('spinning-fast'); w.classList.add('spinning'); });
+            road.classList.remove('fast');
+            speedLines.classList.remove('active');
+            bike.style.animation = '';
+        }
+        function triggerWrongRoute() {
+            if (!isConnected) { alert('Not connected!'); return; }
+            socket.emit('trigger_event', { type: 'wrong_route', timestamp: Date.now() });
+            showWrongRoute();
+            const statusPill = document.getElementById('statusPill');
+            statusPill.classList.add('alert');
+            statusPill.innerHTML = '<i class="fas fa-route"></i> WRONG WAY!';
+            setTimeout(() => {
+                socket.emit('trigger_event', { type: 'clear_wrong_route' });
+                hideWrongRoute();
+                statusPill.classList.remove('alert');
+                statusPill.innerHTML = '<i class="fas fa-circle"></i> Active';
+            }, 5000);
+        }
+        function showWrongRoute() {
+            const bike = document.getElementById('bikeContainer');
+            const navArrow = document.getElementById('navArrow');
+            const wrongOv = document.getElementById('wrongRouteOv');
+            const direction = Math.random() > 0.5 ? 'left' : 'right';
+            bike.classList.remove('tilt-left', 'tilt-right');
+            bike.classList.add('tilt-' + direction);
+            navArrow.classList.remove('turn-left', 'turn-right');
+            navArrow.classList.add('warning', direction === 'left' ? 'turn-left' : 'turn-right');
+            navArrow.innerHTML = '<i class="fas fa-exclamation-triangle"></i>';
+            wrongOv.classList.add('active');
+            document.getElementById('navStreet').textContent = 'Unknown Route!';
+            document.getElementById('navDirection').textContent = 'OFF TRACK - Turn back!';
+            document.getElementById('navDirection').style.color = 'var(--neon-red)';
+        }
+        function hideWrongRoute() {
+            const bike = document.getElementById('bikeContainer');
+            const navArrow = document.getElementById('navArrow');
+            const wrongOv = document.getElementById('wrongRouteOv');
+            bike.classList.remove('tilt-left', 'tilt-right');
+            navArrow.classList.remove('warning', 'turn-left', 'turn-right');
+            navArrow.innerHTML = '<i class="fas fa-arrow-up"></i>';
+            wrongOv.classList.remove('active');
+            document.getElementById('navStreet').textContent = 'Main Street';
+            document.getElementById('navDirection').textContent = 'Continue straight to School Road';
+            document.getElementById('navDirection').style.color = 'rgba(255,255,255,0.7)';
+        }
+        function resetAll() {
+            if (!isConnected) { alert('Not connected!'); return; }
+            socket.emit('trigger_event', { type: 'reset' });
+            hideWrongRoute();
+            stopHighSpeedAnim();
+            document.getElementById('navSpeed').textContent = '0';
+            document.querySelectorAll('.bike-wheel').forEach(w => w.classList.remove('spinning', 'spinning-fast'));
+            document.getElementById('roadLines').classList.remove('moving', 'fast');
+            document.getElementById('bikeContainer').classList.remove('braking');
+            document.getElementById('brakeSparks').classList.remove('active');
+            document.getElementById('statusPill').classList.remove('alert');
+            document.getElementById('statusPill').innerHTML = '<i class="fas fa-circle"></i> Active';
+        }
+        function initNavCamera() {
+            const canvas = document.getElementById('navCamera');
+            const ctx = canvas.getContext('2d');
+            function resize() {
+                const rect = canvas.parentElement.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                canvas.style.width = rect.width + 'px';
+                canvas.style.height = rect.height + 'px';
+                ctx.scale(dpr, dpr);
+            }
+            resize();
+            window.addEventListener('resize', resize);
+            function draw() {
+                const w = canvas.offsetWidth;
+                const h = canvas.offsetHeight;
+                const grad = ctx.createLinearGradient(0, 0, 0, h);
+                grad.addColorStop(0, '#1a1f4b');
+                grad.addColorStop(0.5, '#2a3050');
+                grad.addColorStop(1, '#3a4060');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, w, h);
+                ctx.fillStyle = '#2a3040';
+                ctx.beginPath();
+                ctx.moveTo(w * 0.2, h);
+                ctx.lineTo(w * 0.4, h * 0.5);
+                ctx.lineTo(w * 0.6, h * 0.5);
+                ctx.lineTo(w * 0.8, h);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([20, 20]);
+                ctx.beginPath();
+                ctx.moveTo(w * 0.5, h * 0.5);
+                ctx.lineTo(w * 0.5, h);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = '#1a2030';
+                for (let i = 0; i < 5; i++) {
+                    const height = 40 + i * 25;
+                    const width = 35 + i * 15;
+                    ctx.fillRect(w * 0.15 - i * 25, h * 0.5 - height, width, height);
+                }
+                for (let i = 0; i < 5; i++) {
+                    const height = 40 + i * 25;
+                    const width = 35 + i * 15;
+                    ctx.fillRect(w * 0.85 + i * 8, h * 0.5 - height, width, height);
+                }
+                const time = Date.now() / 1000;
+                const bounce = Math.sin(time * 2) * 5;
+                ctx.fillStyle = '#05ffa1';
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = '#05ffa1';
+                ctx.beginPath();
+                ctx.moveTo(w * 0.5, h * 0.4 + bounce);
+                ctx.lineTo(w * 0.5 - 12, h * 0.4 - 25 + bounce);
+                ctx.lineTo(w * 0.5 + 12, h * 0.4 - 25 + bounce);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = 'white';
+                ctx.font = '18px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('🏫', w * 0.5, h * 0.4 - 30 + bounce);
+                requestAnimationFrame(draw);
+            }
+            draw();
+        }
+        window.addEventListener('DOMContentLoaded', () => {
+            initNavCamera();
+            const bike = document.getElementById('bikeContainer');
+            let t = 0;
+            function idle() {
+                if (!document.getElementById('roadLines').classList.contains('moving')) {
+                    t += 0.05;
+                    bike.style.transform = `translateX(-50%) translateY(${Math.sin(t) * 3}px)`;
+                }
+                requestAnimationFrame(idle);
+            }
+            idle();
+        });
+    </script>
+</body>
+</html>

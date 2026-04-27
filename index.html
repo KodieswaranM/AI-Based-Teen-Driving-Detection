@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Youth Driving Risk Interceptor</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #0a0e27;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            overflow: hidden;
+            position: relative;
+        }
+        .bg-animation {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 0;
+            overflow: hidden;
+        }
+        .bg-animation::before {
+            content: '';
+            position: absolute;
+            top: -50%; left: -50%;
+            width: 200%; height: 200%;
+            background: 
+                radial-gradient(circle at 20% 80%, rgba(0,212,255,0.08) 0%, transparent 50%),
+                radial-gradient(circle at 80% 20%, rgba(255,42,109,0.08) 0%, transparent 50%);
+            animation: bgFloat 20s ease-in-out infinite;
+        }
+        @keyframes bgFloat {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            33% { transform: translate(30px, -30px) rotate(1deg); }
+            66% { transform: translate(-20px, 20px) rotate(-1deg); }
+        }
+        .grid-lines {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: 
+                linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+            background-size: 60px 60px;
+            z-index: 0;
+        }
+        .particles { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+        .particle {
+            position: absolute;
+            width: 3px; height: 3px;
+            background: rgba(0,212,255,0.4);
+            border-radius: 50%;
+            animation: particleFloat 12s infinite;
+        }
+        @keyframes particleFloat {
+            0%, 100% { transform: translateY(100vh) scale(0); opacity: 0; }
+            10% { opacity: 1; transform: scale(1); }
+            90% { opacity: 1; }
+            100% { transform: translateY(-100vh) scale(0); opacity: 0; }
+        }
+        .container {
+            position: relative;
+            z-index: 1;
+            text-align: center;
+            padding: 20px;
+            max-width: 1000px;
+            width: 100%;
+        }
+        .logo-section { margin-bottom: 50px; }
+        .logo-icon {
+            font-size: 3.5rem;
+            margin-bottom: 20px;
+            background: linear-gradient(135deg, #00d4ff, #05ffa1);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            display: inline-block;
+            animation: logoPulse 3s ease-in-out infinite;
+        }
+        @keyframes logoPulse {
+            0%, 100% { transform: scale(1); filter: drop-shadow(0 0 20px rgba(0,212,255,0.3)); }
+            50% { transform: scale(1.05); filter: drop-shadow(0 0 40px rgba(0,212,255,0.5)); }
+        }
+        .logo-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2.8rem;
+            font-weight: 900;
+            background: linear-gradient(90deg, #00d4ff, #05ffa1, #00d4ff);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: shine 3s linear infinite;
+            margin-bottom: 12px;
+        }
+        @keyframes shine {
+            0% { background-position: 0% center; }
+            100% { background-position: 200% center; }
+        }
+        .logo-subtitle {
+            color: rgba(255,255,255,0.5);
+            font-size: 1.1rem;
+            font-weight: 300;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+        }
+        .device-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 40px;
+        }
+        @media (max-width: 700px) {
+            .device-grid { grid-template-columns: 1fr; gap: 20px; }
+            .logo-title { font-size: 2rem; }
+            .logo-icon { font-size: 2.5rem; }
+        }
+        .device-card {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 24px;
+            padding: 45px 30px;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            text-decoration: none;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 18px;
+            position: relative;
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+        }
+        .device-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: radial-gradient(circle at 50% 0%, rgba(255,255,255,0.08), transparent 70%);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .device-card:hover::before { opacity: 1; }
+        .device-card:hover {
+            transform: translateY(-10px) scale(1.02);
+            border-color: rgba(255,255,255,0.2);
+            box-shadow: 0 30px 60px rgba(0,0,0,0.4);
+        }
+        .device-card.child { border-color: rgba(0,212,255,0.2); }
+        .device-card.child:hover {
+            box-shadow: 0 30px 60px rgba(0,212,255,0.15);
+            border-color: rgba(0,212,255,0.5);
+        }
+        .device-card.parent { border-color: rgba(255,42,109,0.2); }
+        .device-card.parent:hover {
+            box-shadow: 0 30px 60px rgba(255,42,109,0.15);
+            border-color: rgba(255,42,109,0.5);
+        }
+        .device-icon-wrap {
+            width: 90px; height: 90px;
+            border-radius: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            position: relative;
+            z-index: 1;
+            transition: all 0.3s;
+        }
+        .device-card.child .device-icon-wrap {
+            background: linear-gradient(135deg, rgba(0,212,255,0.15), rgba(0,212,255,0.05));
+            color: #00d4ff;
+            border: 1px solid rgba(0,212,255,0.2);
+        }
+        .device-card.parent .device-icon-wrap {
+            background: linear-gradient(135deg, rgba(255,42,109,0.15), rgba(255,42,109,0.05));
+            color: #ff2a6d;
+            border: 1px solid rgba(255,42,109,0.2);
+        }
+        .device-card:hover .device-icon-wrap { transform: scale(1.1) rotate(-5deg); }
+        .device-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.6rem;
+            font-weight: 700;
+            position: relative;
+            z-index: 1;
+        }
+        .device-desc {
+            color: rgba(255,255,255,0.45);
+            font-size: 0.95rem;
+            position: relative;
+            z-index: 1;
+            line-height: 1.5;
+        }
+        .device-tag {
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            margin-top: 5px;
+            position: relative;
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .device-card.child .device-tag {
+            background: rgba(0,212,255,0.1);
+            color: #00d4ff;
+            border: 1px solid rgba(0,212,255,0.2);
+        }
+        .device-card.parent .device-tag {
+            background: rgba(255,42,109,0.1);
+            color: #ff2a6d;
+            border: 1px solid rgba(255,42,109,0.2);
+        }
+        .status-bar {
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 28px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 16px;
+            font-size: 0.9rem;
+            color: rgba(255,255,255,0.5);
+            backdrop-filter: blur(10px);
+        }
+        .status-dot {
+            width: 8px; height: 8px;
+            background: #05ffa1;
+            border-radius: 50%;
+            animation: statusPulse 2s infinite;
+            box-shadow: 0 0 10px rgba(5,255,161,0.5);
+        }
+        @keyframes statusPulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(1.3); }
+        }
+        .footer {
+            margin-top: 40px;
+            color: rgba(255,255,255,0.25);
+            font-size: 0.8rem;
+        }
+        .glow-line {
+            position: absolute;
+            bottom: 0; left: 50%;
+            transform: translateX(-50%);
+            width: 0; height: 2px;
+            background: linear-gradient(90deg, transparent, #00d4ff, transparent);
+            transition: width 0.4s;
+        }
+        .device-card:hover .glow-line { width: 80%; }
+        .device-card.parent .glow-line { background: linear-gradient(90deg, transparent, #ff2a6d, transparent); }
+    </style>
+</head>
+<body>
+    <div class="bg-animation"></div>
+    <div class="grid-lines"></div>
+    <div class="particles" id="particles"></div>
+    <div class="container">
+        <div class="logo-section">
+            <div class="logo-icon"><i class="fas fa-shield-alt"></i></div>
+            <h1 class="logo-title">YOUTH DRIVING RISK INTERCEPTOR</h1>
+            <p class="logo-subtitle">AI-Powered Real-Time Safety System</p>
+        </div>
+        <div class="device-grid">
+            <a href="/login/child" class="device-card child">
+                <div class="device-icon-wrap"><i class="fas fa-mobile-alt"></i></div>
+                <h2 class="device-title">CHILD DRIVER</h2>
+                <p class="device-desc">Access the driver interface on your mobile device.<br>Real-time navigation & safety monitoring.</p>
+                <span class="device-tag"><i class="fas fa-bicycle"></i> Driver App</span>
+                <div class="glow-line"></div>
+            </a>
+            <a href="/login/parent" class="device-card parent">
+                <div class="device-icon-wrap"><i class="fas fa-desktop"></i></div>
+                <h2 class="device-title">PARENT GUARDIAN</h2>
+                <p class="device-desc">Monitor your child's driving in real-time.<br>Live alerts, score tracking & route analysis.</p>
+                <span class="device-tag"><i class="fas fa-chart-line"></i> Dashboard</span>
+                <div class="glow-line"></div>
+            </a>
+        </div>
+        <div class="status-bar">
+            <div class="status-dot"></div>
+            <span>Server Active on <strong id="serverUrl">your network</strong></span>
+        </div>
+        <p class="footer">Both devices must be connected to the same WiFi network</p>
+    </div>
+    <script>
+        const particlesContainer = document.getElementById('particles');
+        for (let i = 0; i < 25; i++) {
+            const p = document.createElement('div');
+            p.className = 'particle';
+            p.style.left = Math.random() * 100 + '%';
+            p.style.animationDelay = Math.random() * 12 + 's';
+            p.style.animationDuration = (8 + Math.random() * 8) + 's';
+            p.style.width = (2 + Math.random() * 3) + 'px';
+            p.style.height = p.style.width;
+            particlesContainer.appendChild(p);
+        }
+        document.getElementById('serverUrl').textContent = window.location.host;
+    </script>
+</body>
+</html>
